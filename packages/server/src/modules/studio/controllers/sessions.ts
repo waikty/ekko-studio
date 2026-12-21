@@ -212,17 +212,26 @@ function mergeHermesHistorySessions(
 ): any[] {
   const importedIds = new Set(localSessions.map(session => session.id))
   const historySessionsById = new Map<string, any>()
-  // Keep Hermes Agent state.db as the canonical summary when both stores have
-  // the same id. Ekko Studio contributes import/archive state and local-only
-  // coding-agent sessions without replacing the Agent-owned session fields.
+  const localSessionsById = new Map(localSessions.map(session => [session.id, session]))
+  // Hermes Agent state.db is the canonical summary (title, tokens, activity),
+  // but its `source` only describes the Hermes runtime, not the Studio agent.
+  // Letting it win rewrote the identity of Studio-created sessions, so the same
+  // session rendered with one identity in the sidebar and another in the chat.
+  // A session keeps the identity it was created with in this Studio.
+  const IDENTITY_FIELDS = ['source', 'agent', 'agent_mode', 'agent_session_id', 'agent_native_session_id', 'bot_type'] as const
   for (const session of hermesSessions) {
-    historySessionsById.set(session.id, {
-      ...(profile ? { ...session, profile } : session),
-      webui_imported: importedIds.has(session.id),
-    })
+    const local = localSessionsById.get(session.id)
+    const merged: any = profile ? { ...session, profile } : { ...session }
+    if (local) {
+      for (const field of IDENTITY_FIELDS) {
+        const value = local[field]
+        if (value !== undefined && value !== null && value !== '') merged[field] = value
+      }
+    }
+    merged.webui_imported = importedIds.has(session.id)
+    historySessionsById.set(session.id, merged)
   }
 
-  const localSessionsById = new Map(localSessions.map(session => [session.id, session]))
   for (const [id, session] of historySessionsById) {
     const localSession = localSessionsById.get(id)
     if (localSession?.is_archived != null) session.is_archived = localSession.is_archived

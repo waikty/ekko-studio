@@ -120,13 +120,14 @@ export interface Message {
   // 不含 <think> 包裹标签；内容自身可以为多段纯文本。
   reasoning?: string
   queued?: boolean
-  systemType?: 'command' | 'error' | 'fork-divider' | 'tool-run'
+  systemType?: 'command' | 'error' | 'fork-divider' | 'tool-run' | 'timeline'
   commandAction?: string
   commandData?: Record<string, unknown>
   finishReason?: string | null
   runMarker?: string | null
   toolRunId?: string
   toolMessages?: Message[]
+  timelineMessages?: Message[]
 }
 
 export type SubagentStreamStatus =
@@ -4380,6 +4381,7 @@ function createChatState(scopedSessionId?: string) {
                 ? msgs.find(m => m.id === reasoningTargetId)
                 : null
               if (last?.role === 'assistant') {
+                if (!last.runMarker && activeRunMarker) last.runMarker = activeRunMarker
                 last.reasoning = (last.reasoning || '') + text
                 reasoningAssistantMessageId = last.id
                 noteReasoningStart(last.id)
@@ -4388,6 +4390,7 @@ function createChatState(scopedSessionId?: string) {
                 addMessage(sid, {
                   id: newId,
                   role: 'assistant',
+                  runMarker: activeRunMarker,
                   content: '',
                   timestamp: Date.now(),
                   isStreaming: true,
@@ -4440,6 +4443,7 @@ function createChatState(scopedSessionId?: string) {
                 ? msgs.find(m => m.id === activeAssistantMessageId)
                 : null
               if (last?.role === 'assistant' && last.isStreaming) {
+                if (!last.runMarker && activeRunMarker) last.runMarker = activeRunMarker
                 const prev = last.content
                 const next = prev + (evt.delta || '')
                 noteThinkingDelta(last.id, prev, next)
@@ -4453,6 +4457,7 @@ function createChatState(scopedSessionId?: string) {
                 addMessage(sid, {
                   id: newId,
                   role: 'assistant',
+                  runMarker: activeRunMarker,
                   content: nextContent,
                   timestamp: Date.now(),
                   isStreaming: true,
@@ -4473,6 +4478,7 @@ function createChatState(scopedSessionId?: string) {
                 ? msgs.find(m => m.id === activeAssistantMessageId)
                 : null
               if (active?.role === 'assistant') {
+                if (!active.runMarker && activeRunMarker) active.runMarker = activeRunMarker
                 active.content = text
                 active.isStreaming = false
                 if (active.reasoning) noteReasoningEnd(active.id)
@@ -4480,6 +4486,7 @@ function createChatState(scopedSessionId?: string) {
                 addMessage(sid, {
                   id: uid(),
                   role: 'assistant',
+                  runMarker: activeRunMarker,
                   content: text,
                   timestamp: Date.now(),
                   isStreaming: false,
@@ -4572,7 +4579,7 @@ function createChatState(scopedSessionId?: string) {
               const lastMsg = activeAssistantMessageId
                 ? msgs.find(m => m.id === activeAssistantMessageId)
                 : msgs[msgs.length - 1]
-              const completedAssistantMessageId = lastMsg?.role === 'assistant' && lastMsg.isStreaming
+              const completedAssistantMessageId = lastMsg?.role === 'assistant'
                 ? lastMsg.id
                 : null
               clearAgentEventMessages(sid)
@@ -4608,6 +4615,7 @@ function createChatState(scopedSessionId?: string) {
                   : ''
                 const parsedContentTrimmed = parsedContent.trim()
                 if (lastAssistant) {
+                  if (!lastAssistant.runMarker && activeRunMarker) lastAssistant.runMarker = activeRunMarker
                   const existingContentTrimmed = lastAssistant.content?.trim() ?? ''
                   if (parsedContentTrimmed || !existingContentTrimmed) {
                     updateMessage(sid, lastAssistant.id, {
@@ -4631,6 +4639,7 @@ function createChatState(scopedSessionId?: string) {
                   addMessage(sid, {
                     id: uid(),
                     role: 'assistant',
+                    runMarker: activeRunMarker,
                     content: parsedContent,
                     reasoning: typeof (evt as any).parsed_reasoning === 'string' ? (evt as any).parsed_reasoning : undefined,
                     timestamp: Date.now(),
@@ -4650,11 +4659,13 @@ function createChatState(scopedSessionId?: string) {
                         message.id === activeAssistantMessageId && message.role === 'assistant')
                     : null
                   if (activeAssistant) {
+                    if (!activeAssistant.runMarker && activeRunMarker) activeAssistant.runMarker = activeRunMarker
                     updateMessage(sid, activeAssistant.id, { content: finalOutput })
                   } else {
                     addMessage(sid, {
                       id: uid(),
                       role: 'assistant',
+                      runMarker: activeRunMarker,
                       content: finalOutput,
                       timestamp: Date.now(),
                     })
@@ -5056,6 +5067,7 @@ function createChatState(scopedSessionId?: string) {
             ? msgs.find(m => m.id === reasoningTargetId)
             : null
           if (last?.role === 'assistant') {
+            if (!last.runMarker && activeRunMarker) last.runMarker = activeRunMarker
             last.reasoning = (last.reasoning || '') + text
             reasoningAssistantMessageId = last.id
             noteReasoningStart(last.id)
@@ -5064,6 +5076,7 @@ function createChatState(scopedSessionId?: string) {
             addMessage(sid, {
               id: newId,
               role: 'assistant',
+              runMarker: activeRunMarker,
               content: '',
               timestamp: Date.now(),
               isStreaming: true,
@@ -5109,6 +5122,7 @@ function createChatState(scopedSessionId?: string) {
             ? msgs.find(m => m.id === activeAssistantMessageId)
             : null
           if (last?.role === 'assistant' && last.isStreaming) {
+            if (!last.runMarker && activeRunMarker) last.runMarker = activeRunMarker
             const prev = last.content
             const next = prev + (evt.delta || '')
             noteThinkingDelta(last.id, prev, next)
@@ -5121,6 +5135,7 @@ function createChatState(scopedSessionId?: string) {
             addMessage(sid, {
               id: newId,
               role: 'assistant',
+              runMarker: activeRunMarker,
               content: nextContent,
               timestamp: Date.now(),
               isStreaming: true,
@@ -5141,6 +5156,7 @@ function createChatState(scopedSessionId?: string) {
             ? msgs.find(m => m.id === activeAssistantMessageId)
             : null
           if (active?.role === 'assistant') {
+            if (!active.runMarker && activeRunMarker) active.runMarker = activeRunMarker
             active.content = text
             active.isStreaming = false
             if (active.reasoning) noteReasoningEnd(active.id)
@@ -5148,6 +5164,7 @@ function createChatState(scopedSessionId?: string) {
             addMessage(sid, {
               id: uid(),
               role: 'assistant',
+              runMarker: activeRunMarker,
               content: text,
               timestamp: Date.now(),
               isStreaming: false,
@@ -5236,7 +5253,14 @@ function createChatState(scopedSessionId?: string) {
 
         case 'run.completed': {
           clearRunStartedAt(sid)
-          clearAgentEventMessages(sid)
+          const msgs = getSessionMsgs(sid)
+          const lastMsg = activeAssistantMessageId
+            ? msgs.find(m => m.id === activeAssistantMessageId)
+            : msgs[msgs.length - 1]
+          const completedAssistantMessageId = lastMsg?.role === 'assistant' ? lastMsg.id : null
+          if (completedAssistantMessageId) updateMessage(sid, completedAssistantMessageId, { isStreaming: false, finishReason: 'stop' })
+          else if (lastMsg?.isStreaming) updateMessage(sid, lastMsg.id, { isStreaming: false })
+          settleRunningTools(sid, 'done')
           const hasQueue = (evt as any).queue_remaining > 0
           const hasBackground = (evt.background_pending || 0) > 0
           if (hasQueue) {
@@ -5244,17 +5268,6 @@ function createChatState(scopedSessionId?: string) {
           } else {
             queueLengths.value.delete(sid)
           }
-          const msgs = getSessionMsgs(sid)
-          const lastMsg = activeAssistantMessageId
-            ? msgs.find(m => m.id === activeAssistantMessageId)
-            : msgs[msgs.length - 1]
-          const completedAssistantMessageId = lastMsg?.role === 'assistant' && lastMsg.isStreaming
-            ? lastMsg.id
-            : null
-          if (lastMsg?.isStreaming) {
-            updateMessage(sid, lastMsg.id, { isStreaming: false })
-          }
-          settleRunningTools(sid, 'done')
           // Server-computed usage (local countTokens, snapshot-aware)
           if ((evt as any).inputTokens != null) {
             const target = sessions.value.find(s => s.id === sid)
@@ -5277,6 +5290,7 @@ function createChatState(scopedSessionId?: string) {
               : ''
             const parsedContentTrimmed = parsedContent.trim()
             if (lastAssistant) {
+              if (!lastAssistant.runMarker && activeRunMarker) lastAssistant.runMarker = activeRunMarker
               const existingContentTrimmed = lastAssistant.content?.trim() ?? ''
               if (parsedContentTrimmed || !existingContentTrimmed) {
                 updateMessage(sid, lastAssistant.id, {
@@ -5300,6 +5314,7 @@ function createChatState(scopedSessionId?: string) {
               addMessage(sid, {
                 id: uid(),
                 role: 'assistant',
+                runMarker: activeRunMarker,
                 content: parsedContent,
                 reasoning: typeof (evt as any).parsed_reasoning === 'string' ? (evt as any).parsed_reasoning : undefined,
                 timestamp: Date.now(),
@@ -5318,11 +5333,13 @@ function createChatState(scopedSessionId?: string) {
                     message.id === activeAssistantMessageId && message.role === 'assistant')
                 : null
               if (activeAssistant) {
+                if (!activeAssistant.runMarker && activeRunMarker) activeAssistant.runMarker = activeRunMarker
                 updateMessage(sid, activeAssistant.id, { content: finalOutput })
               } else {
                 addMessage(sid, {
                   id: uid(),
                   role: 'assistant',
+                  runMarker: activeRunMarker,
                   content: finalOutput,
                   timestamp: Date.now(),
                 })
@@ -5330,6 +5347,12 @@ function createChatState(scopedSessionId?: string) {
               runProducedAssistantText = true
               runProducedAssistantContent = true
             }
+          }
+          const finalAssistant = completedAssistantMessageId
+            ? getSessionMsgs(sid).find(message => message.id === completedAssistantMessageId)
+            : null
+          if (finalAssistant && finalOutputTrimmed) {
+            finalAssistant.finishReason = 'stop'
           }
           const queueInsertionInterruption = isQueueInsertionInterruption(evt)
           const waitingForTasks = evt.stop_reason === 'waiting_for_tasks'

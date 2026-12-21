@@ -22,7 +22,7 @@ import {
 } from '@/styles/theme-customization'
 
 export type BrightnessMode = 'light' | 'dark' | 'system'
-export type ThemeStyle = 'ink' | 'comic'
+export type ThemeStyle = 'ink' | 'comic' | 'workbuddy'
 
 const BRIGHTNESS_KEY = 'hermes_brightness'
 const STYLE_KEY = 'hermes_style'
@@ -76,7 +76,7 @@ function normalizeServerTheme(value: unknown): UserThemeSettings {
     ...customization,
     ...(typeof record.activePresetId === 'string' ? { activePresetId: record.activePresetId } : {}),
     ...(['system', 'light', 'dark'].includes(String(record.brightness)) ? { brightness: record.brightness as BrightnessMode } : {}),
-    ...(['ink', 'comic'].includes(String(record.style)) ? { style: record.style as ThemeStyle } : {}),
+    ...(['ink', 'comic', 'workbuddy'].includes(String(record.style)) ? { style: record.style as ThemeStyle } : {}),
     appearance: normalizeThemeAppearance(record.appearance),
     background,
     updatedAt: Number.isFinite(Number(record.updatedAt)) ? Number(record.updatedAt) : 0,
@@ -97,7 +97,11 @@ const brightness = ref<BrightnessMode>(
   (localStorage.getItem(BRIGHTNESS_KEY) as BrightnessMode) || 'system',
 )
 // Keep this in sync with the pre-render theme in index.html.
-const style = ref<ThemeStyle>(localStorage.getItem(STYLE_KEY) === 'comic' ? 'comic' : 'ink')
+const style = ref<ThemeStyle>(
+  localStorage.getItem(STYLE_KEY) === 'comic' ? 'comic'
+    : localStorage.getItem(STYLE_KEY) === 'workbuddy' ? 'workbuddy'
+      : 'ink',
+)
 const isDark = ref(false)
 const isComic = ref(false)
 const activeUserId = ref<number | null>(storedUserId())
@@ -132,7 +136,8 @@ const customization = computed<ThemeCustomization>(() => ({
   accentColor: serverTheme.value.accentColor,
   appearance: serverTheme.value.appearance,
 }))
-const resolvedAppearance = computed(() => resolveAppearance(customization.value, isDark.value, isComic.value))
+const isWorkBuddy = computed(() => style.value === 'workbuddy')
+const resolvedAppearance = computed(() => resolveAppearance(customization.value, isDark.value, isComic.value, isWorkBuddy.value))
 
 function resolveDark(mode: BrightnessMode): boolean {
   if (mode === 'system') {
@@ -182,6 +187,7 @@ function applyClasses() {
   const dark = resolveDark(brightness.value)
   isDark.value = dark
   isComic.value = style.value === 'comic'
+  document.documentElement.classList.toggle('workbuddy', isWorkBuddy.value)
   document.documentElement.classList.toggle('dark', dark)
   document.documentElement.classList.toggle('comic', isComic.value)
   applyCustomization()
@@ -476,6 +482,7 @@ export function useTheme() {
     style,
     isDark,
     isComic,
+    isWorkBuddy,
     themeName,
     customization,
     appearance: computed(() => normalizeThemeAppearance(serverTheme.value.appearance)),

@@ -1513,6 +1513,7 @@ export default {
     truncated: '... (truncated)',
     unchangedLines: '{count} unchanged lines',
     executionDuration: 'Execution time',
+    toolRunFold: 'Tool calls · {count}',
     thinkingLabel: 'Thinking',
     thinkingInProgress: 'Thinking',
     thinkingShow: 'Show thinking',

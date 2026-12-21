@@ -10,18 +10,18 @@ export const THEME_FONTS = {
   mono: '"JetBrains Mono", "Fira Code", Consolas, monospace',
 }
 
-export function resolveAppearance(customization: ThemeCustomization, dark: boolean, comic = false) {
+export function resolveAppearance(customization: ThemeCustomization, dark: boolean, comic = false, workbuddy = false) {
   const appearance = normalizeThemeAppearance(customization.appearance)
   const global = appearance.global
   const custom = resolveThemeCustomization(customization, dark)
-  const background = global.backgroundColor || (dark ? '#1a1a1a' : '#fafafa')
-  const card = global.backgroundColor || (dark ? '#2a2a2a' : '#ffffff')
-  const text = custom.textPrimary || (dark ? '#e0e0e0' : '#1a1a1a')
-  const secondary = global.secondaryTextColor || custom.textSecondary || (dark ? '#a0a0a0' : '#666666')
-  const muted = global.mutedTextColor || custom.textMuted || (dark ? '#888888' : '#999999')
-  const accent = custom.accentPrimary || (dark ? '#e0e0e0' : '#333333')
-  const border = global.borderColor || (comic ? dark ? '#666666' : '#1a1a1a' : dark ? '#3a3a3a' : '#e0e0e0')
-  const borderLight = global.borderColor ? mixHex(border, background, 0.6) : comic ? '#555555' : dark ? '#333333' : '#ebebeb'
+  const background = global.backgroundColor || (workbuddy ? '#f7f8fa' : dark ? '#1a1a1a' : '#fafafa')
+  const card = global.backgroundColor || (workbuddy ? '#ffffff' : dark ? '#2a2a2a' : '#ffffff')
+  const text = custom.textPrimary || (workbuddy ? '#263238' : dark ? '#e0e0e0' : '#1a1a1a')
+  const secondary = global.secondaryTextColor || custom.textSecondary || (workbuddy ? '#68727d' : dark ? '#a0a0a0' : '#666666')
+  const muted = global.mutedTextColor || custom.textMuted || (workbuddy ? '#9aa3ad' : dark ? '#888888' : '#999999')
+  const accent = custom.accentPrimary || (workbuddy ? '#4f86c6' : dark ? '#e0e0e0' : '#333333')
+  const border = global.borderColor || (comic ? dark ? '#666666' : '#1a1a1a' : workbuddy ? '#e4e7ec' : dark ? '#3a3a3a' : '#e0e0e0')
+  const borderLight = global.borderColor ? mixHex(border, background, 0.6) : comic ? '#555555' : workbuddy ? '#edf0f4' : dark ? '#333333' : '#ebebeb'
   const variables: Record<string, string> = {}
   // Keep unscaled colors separate: regional opacity replaces global opacity,
   // rather than multiplying an already translucent inherited border again.

@@ -188,14 +188,28 @@ export function getThemeOverrides(
   isComic?: boolean,
   customization?: ThemeCustomization,
   hasCustomBackground = false,
+  isWorkBuddy = false,
 ): GlobalThemeOverrides {
   const base = isDark ? darkThemeOverrides : lightThemeOverrides
-  if (!isComic && !customization && !hasCustomBackground) return base
+  if (!isComic && !isWorkBuddy && !customization && !hasCustomBackground) return base
   const comicFont = "'Comic Neue', 'ZCOOL KuaiLe', 'Zen Maru Gothic', 'Gaegu', cursive, sans-serif"
   const custom = customization ? resolveThemeCustomization(customization, isDark) : null
   const common = {
     ...base.common!,
     ...(isComic ? { fontFamily: comicFont } : {}),
+    ...(isWorkBuddy ? {
+      fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
+      fontSize: '14px',
+      fontSizeMedium: '14px',
+      primaryColor: '#4f86c6',
+      primaryColorHover: '#3e73b4',
+      primaryColorPressed: '#3e73b4',
+      primaryColorSuppl: '#4f86c6',
+      textColorBase: '#263238',
+      textColor1: '#263238',
+      textColor2: '#68727d',
+      textColor3: '#9aa3ad',
+    } : {}),
     ...(custom ? {
       fontSize: `${custom.fontSize}px`,
       fontSizeMedium: `${custom.fontSize}px`,
@@ -273,7 +287,7 @@ export function getThemeOverrides(
       },
     } : {}),
   }
-  const resolved = resolveAppearance(customization || { fontSize: 14, textColor: null, accentColor: null }, isDark, isComic)
+  const resolved = resolveAppearance(customization || { fontSize: 14, textColor: null, accentColor: null }, isDark, isComic, isWorkBuddy)
   const global = resolved.appearance.global
   if (custom?.textPrimary || custom?.accentPrimary) {
     result.Menu = {

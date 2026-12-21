@@ -1,43 +1,53 @@
 import type { Message } from '@/stores/hermes/chat'
 
-export function groupCompletedToolsByRun(messages: Message[], ungroupedMessageId?: string | null): Message[] {
-  const toolsByRun = new Map<string, Message[]>()
-  for (const message of messages) {
-    const runId = message.runMarker?.trim()
-    if (message.id === ungroupedMessageId || message.role !== 'tool' || message.toolStatus === 'running' || !runId) continue
-    const tools = toolsByRun.get(runId) || []
-    tools.push(message)
-    toolsByRun.set(runId, tools)
-  }
-  if (toolsByRun.size === 0) return messages
-
-  const emittedRuns = new Set<string>()
+export function groupCompletedToolsByRun(messages: Message[], ungroupedMessageId?: string | null, _active = false): Message[] {
   const grouped: Message[] = []
-  for (const message of messages) {
-    const runId = message.id !== ungroupedMessageId && message.role === 'tool' && message.toolStatus !== 'running'
-      ? message.runMarker?.trim()
-      : undefined
-    if (!runId) {
-      grouped.push(message)
+  for (let start = 0; start < messages.length;) {
+    const first = messages[start]
+    const runId = first.runMarker?.trim()
+    if (
+      first.id === ungroupedMessageId
+      || first.role !== 'tool'
+      || first.toolStatus !== 'done'
+      || first.isStreaming
+      || !runId
+    ) {
+      grouped.push(first)
+      start++
       continue
     }
-    if (emittedRuns.has(runId)) continue
-    emittedRuns.add(runId)
-    const tools = toolsByRun.get(runId)
-    if (!tools?.length) {
-      grouped.push(message)
+    let end = start
+    const tools: Message[] = []
+    while (end < messages.length) {
+      const item = messages[end]
+      if (
+        item.id === ungroupedMessageId
+        || item.role !== 'tool'
+        || item.toolStatus !== 'done'
+        || item.isStreaming
+        || item.runMarker?.trim() !== runId
+      ) {
+        break
+      }
+      tools.push(item)
+      end++
+    }
+    if (tools.length === 0) {
+      grouped.push(first)
+      start++
       continue
     }
     grouped.push({
-      id: `tool-run:${runId}`,
+      id: `tool-run:${runId}:${first.id}`,
       role: 'system',
       content: '',
-      timestamp: tools[0].timestamp,
+      timestamp: first.timestamp,
       systemType: 'tool-run',
       runMarker: runId,
       toolRunId: runId,
       toolMessages: tools,
     })
+    start = end
   }
   return grouped
 }

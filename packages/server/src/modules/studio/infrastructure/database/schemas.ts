@@ -1776,13 +1776,9 @@ export function initAllHermesTables(): void {
     initPersonWorkspaceBindings(db)
     db.prepare(`UPDATE ${SESSIONS_TABLE} SET bot_type = 'zhezhe'
       WHERE id LIKE 'person-main-%' AND bot_type = ''`).run()
-    // Idempotent classification migration. Messages, timestamps and metadata
-    // stay intact; group/workflow/global-agent sessions keep their source.
-    db.prepare(`UPDATE ${SESSIONS_TABLE} SET source = 'builtin_agent', agent = 'ekko-agent'
-      WHERE source IN (${BUILTIN_HISTORY_SOURCES.map(() => '?').join(', ')})
-      AND LOWER(TRIM(COALESCE(agent, ''))) IN (${BUILTIN_EKKO_AGENT_IDS.map(() => '?').join(', ')})
-      AND (source <> 'builtin_agent' OR agent <> 'ekko-agent')`)
-      .run(...BUILTIN_HISTORY_SOURCES, ...BUILTIN_EKKO_AGENT_IDS)
+    // Do not rewrite historical session identity here. The avatar/agent is
+    // user-visible data chosen when the session is created; normalizing it at
+    // startup silently changes existing sessions and is not reversible.
     createIndexes(db, SESSION_CATEGORIES_INDEXES)
     createIndexes(db, SESSIONS_INDEXES)
     syncTable(MESSAGES_TABLE, MESSAGES_SCHEMA)

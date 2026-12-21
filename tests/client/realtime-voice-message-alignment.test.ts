@@ -239,7 +239,9 @@ describe('realtime voice message alignment', () => {
     expect(tool.toolArgs).toEqual({ path: '/fixture' })
     expect(wrapper.find('[aria-busy]').exists()).toBe(false)
     expect(wrapper.find(terminal === 'tool.failed' ? '.tool-run-error' : '.tool-run-success').exists()).toBe(true)
-    expect(groupCompletedToolsByRun(chat.messages).find(m => m.toolRunId === 'test-run')?.toolMessages).toEqual([tool])
+    const groupedRows = groupCompletedToolsByRun(chat.messages)
+    if (terminal === 'tool.failed') expect(groupedRows).toContain(tool)
+    else expect(groupedRows.find(m => m.toolRunId === 'test-run')?.toolMessages).toEqual([tool])
     expect(chat.messages[0]).toEqual(savedHistory)
   })
 

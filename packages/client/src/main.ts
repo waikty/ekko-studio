@@ -25,6 +25,7 @@ const isDark = savedBrightness === 'dark' || (savedBrightness === 'system' && pr
 
 // Resolve style
 const isComic = themeStyle === 'comic'
+const isWorkBuddy = themeStyle === 'workbuddy'
 const bridge = desktopBridge()
 const isDesktopShell = bridge?.isDesktop === true
 const isDesktopPetWindow = bridge?.windowKind === 'pet' || window.location.hash.startsWith('#/desktop-pet')
@@ -35,6 +36,9 @@ if (isDark) {
 }
 if (isComic) {
   document.documentElement.classList.add('comic')
+}
+if (isWorkBuddy) {
+  document.documentElement.classList.add('workbuddy')
 }
 if (isDesktopShell) {
   document.documentElement.classList.add('hermes-desktop-shell')

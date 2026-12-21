@@ -1495,6 +1495,7 @@ export default {
     truncated: '... (已截斷)',
     unchangedLines: '{count} 行未修改',
     executionDuration: '執行時長',
+    toolRunFold: '呼叫工具 · {count}',
     thinkingLabel: '思考過程',
     thinkingInProgress: '正在思考',
     thinkingShow: '展開思考過程',

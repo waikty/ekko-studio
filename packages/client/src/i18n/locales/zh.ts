@@ -1513,6 +1513,7 @@ export default {
     truncated: '... (已截断)',
     unchangedLines: '{count} 行未修改',
     executionDuration: '执行时长',
+    toolRunFold: '调用工具 · {count}',
     thinkingLabel: '思考过程',
     thinkingInProgress: '正在思考',
     thinkingShow: '展开思考过程',

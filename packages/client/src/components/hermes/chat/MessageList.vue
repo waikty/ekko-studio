@@ -14,6 +14,7 @@ import { NSpin, NButton, NInput, NCheckbox, NModal, NDropdown } from 'naive-ui'
 import { usePageLoadingTask } from '@/composables/usePageLoading'
 import { ref, computed, nextTick, onBeforeUnmount, onMounted, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { toolDisplayName } from "@/utils/tool-display-name";
 
 import VirtualMessageList from "./VirtualMessageList.vue";
 import MessageItem from "./MessageItem.vue";
@@ -58,7 +59,7 @@ const emit = defineEmits<{openCollaboration:[flow:PersonFlow]}>()
 
 const chatStore = useChatStore();
 const profilesStore = useProfilesStore();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const { toolTraceVisible } = useToolTraceVisibility();
 const listRef = ref<InstanceType<typeof VirtualMessageList> | null>(null);
 const pendingInitialScrollKey = ref<string | null>(null);
@@ -257,7 +258,7 @@ const displayMessages = computed(() => {
       if (m.role === "tool") {
         return toolTraceVisible.value && !!m.toolName && !(isRunIndicatorActive.value && currentToolIds.has(m.id));
       }
-      if (m.role === "assistant" && !hasRenderableAssistantContent(m)) return false;
+      if (m.role === "assistant" && !hasRenderableAssistantContent(m)) return !!(m.runMarker && !props.hideReasoning && (m.reasoning?.trim() || m.content?.trim()));
       return true;
     })
     .map((message) => {
@@ -271,7 +272,7 @@ const displayMessages = computed(() => {
       }
       return message;
     });
-  return groupCompletedToolsByRun(positionTaskPlansAtTurnEnd(renderedMessages), chatStore.focusMessageId);
+  return groupCompletedToolsByRun(positionTaskPlansAtTurnEnd(renderedMessages), chatStore.focusMessageId, isRunIndicatorActive.value);
 });
 
 function forkDividerId(sessionId: string): string {
@@ -308,6 +309,7 @@ const {
   start: startSelection, cancel: cancelSelection, toggle: toggleSelection, remove: deleteSelectedMessages,
 } = useMessageSelection(displayMessagesWithForkDivider);
 const messageRows = computed(() => personFlowMessageRows(selectionRows.value,props.collaborations || [],!chatStore.activeSession?.personFlows?.timeline && !!chatStore.activeSession?.hasMoreBefore));
+
 const showDeleteConfirmation = ref(false);
 watch(selecting, value => { if (!value) showDeleteConfirmation.value = false; });
 const selectionMenu = ref({ show: false, x: 0, y: 0 });
@@ -1024,7 +1026,7 @@ defineExpose({
                   d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"
                 />
               </svg>
-              <span class="tool-call-name">{{ tc.toolName }}</span>
+              <span class="tool-call-name" :title="tc.toolName">{{ toolDisplayName(tc.toolName, locale) }}</span>
               <span
                 v-if="tc.toolPreview"
                 class="tool-call-preview"
@@ -1973,7 +1975,7 @@ defineExpose({
 
 .tool-calls-panel {
   display: flex;
-  flex: 0 0 26px;
+  flex: 0 0 28px;
   flex-direction: row;
   flex-wrap: nowrap;
   align-items: stretch;
@@ -1981,9 +1983,9 @@ defineExpose({
   width: 520px;
   min-width: 0;
   max-width: 100%;
-  height: 26px;
-  min-height: 26px;
-  max-height: 26px;
+  height: 28px;
+  min-height: 28px;
+  max-height: 28px;
   overflow: hidden;
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -1996,18 +1998,18 @@ defineExpose({
   display: flex;
   flex: 1 1 0;
   align-items: center;
-  gap: calc(6px * var(--spacing-scale, 1));
+  gap: calc(7px * var(--spacing-scale, 1));
   width: auto;
   max-width: 100%;
-  height: 26px;
-  min-height: 26px;
-  max-height: 26px;
+  height: 28px;
+  min-height: 28px;
+  max-height: 28px;
   min-width: 0;
   box-sizing: border-box;
   overflow: hidden;
-  font-size: calc(var(--font-size-base, 14px) * 11 / 14);
+  font-size: calc(var(--font-size-base, 14px) * 13 / 14);
   color: $text-secondary;
-  padding: calc(3px * var(--spacing-scale, 1)) calc(8px * var(--spacing-scale, 1));
+  padding: calc(3px * var(--spacing-scale, 1)) calc(9px * var(--spacing-scale, 1));
   background: rgba(0, 0, 0, 0.03);
   border-radius: $radius-sm;
 
@@ -2051,6 +2053,8 @@ defineExpose({
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    color: $text-primary;
+    font-weight: 500;
   }
 
   .tool-call-preview {
@@ -2061,7 +2065,7 @@ defineExpose({
     text-overflow: ellipsis;
     white-space: nowrap;
     max-width: none;
-    color: $text-muted;
+    color: $text-secondary;
   }
 }
 
@@ -2085,8 +2089,8 @@ defineExpose({
 }
 
 .tool-call-duration {
-  font-size: calc(var(--font-size-base, 14px) * 10 / 14);
-  color: $text-muted;
+  font-size: calc(var(--font-size-base, 14px) * 11 / 14);
+  color: $text-secondary;
   font-family: var(--font-code, $font-code);
   margin-inline-start: 4px;
   flex-shrink: 0;

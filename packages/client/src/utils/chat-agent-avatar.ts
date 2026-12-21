@@ -85,7 +85,10 @@ export function chatSessionAgentAvatar(session?: ChatAgentSessionIdentity | null
     const customName = session.id?.startsWith('person-main-') ? session.title?.trim() : ''
     return { label: customName || personBotLabel(bot), src: deploymentUrl(bot.avatar) }
   }
-  const runtime = String(session?.codingAgentId || session?.agent || '').trim().toLowerCase()
+  // agent is the identity the session was created with; codingAgentId is a
+  // transport field that other call sites overwrite (see sessionAgentFields),
+  // so reading it first made the same session disagree between list and header.
+  const runtime = String(session?.agent || session?.codingAgentId || '').trim().toLowerCase()
   if (runtime.startsWith('plugin:')) {
     const metadata = agentMetadata(runtime)
     return { label: metadata?.name || runtime, src: metadata?.icon ? deploymentUrl(metadata.icon) : agentIdAvatar(runtime) }
@@ -106,6 +109,11 @@ export function chatSessionAgentAvatar(session?: ChatAgentSessionIdentity | null
   if (runtime === 'copilot') return AGENT_AVATARS.copilot
   if (runtime === 'zcode') return AGENT_AVATARS.zcode
   if (runtime === 'cursor') return AGENT_AVATARS.cursor
+  // One identity per session: when the agent field is absent (partial payloads,
+  // legacy rows) fall back to the source the session was created with, never to
+  // a different runtime. Mixing "Hermes" here made one session show Ekko in the
+  // list and Hermes in the chat header.
   if (session?.source === 'coding_agent') return AGENT_AVATARS['claude-code']
-  return AGENT_AVATARS.hermes
+  if (session?.source === 'cli' || session?.source === 'api_server') return AGENT_AVATARS.hermes
+  return AGENT_AVATARS['ekko-agent']
 }

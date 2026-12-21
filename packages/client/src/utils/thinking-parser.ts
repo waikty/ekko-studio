@@ -23,6 +23,12 @@ function protectCodeBlocks(input: string): { masked: string; blocks: string[] } 
     blocks.push(m)
     return `${PLACEHOLDER_PREFIX}${blocks.length - 1}${PLACEHOLDER_SUFFIX}`
   })
+  // During streaming, an opening fence may not have received its closing line yet.
+  // Treat the remainder as code so example tags are not mistaken for reasoning.
+  masked = masked.replace(/(^|\n) {0,3}(`{3,}|~{3,})[^\n]*(?:\n[\s\S]*)?$/, (m) => {
+    blocks.push(m)
+    return `${PLACEHOLDER_PREFIX}${blocks.length - 1}${PLACEHOLDER_SUFFIX}`
+  })
   masked = masked.replace(INLINE_CODE_RE, (m) => {
     blocks.push(m)
     return `${PLACEHOLDER_PREFIX}${blocks.length - 1}${PLACEHOLDER_SUFFIX}`

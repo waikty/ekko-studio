@@ -229,7 +229,13 @@ export class OpenAIResponsesModelClient implements ModelClient {
       if (chunk.type === 'response.failed' && isPlainRecord(chunk.response)) {
         const failed = normalizeOpenAIResponsesResponse(chunk.response as OpenAIResponsesResponse)
         if (failed.usage) yield { type: 'usage', usage: failed.usage }
-        yield { type: 'error', error: 'Model provider response failed.' }
+        // Surface an exhausted context window as its own error so the session can
+        // trigger compaction instead of showing a generic provider failure.
+        const rawError = isPlainRecord(chunk.response.error) ? chunk.response.error : {}
+        const contextExceeded = [rawError.code, rawError.type, rawError.message].some(
+          value => typeof value === 'string' && /context[_ ]length[_ ]exceeded|prompt is too long|maximum context length/i.test(value),
+        )
+        yield { type: 'error', error: contextExceeded ? 'context_length_exceeded' : 'Model provider response failed.' }
         return
       }
       if ((chunk.type === 'response.completed' || chunk.type === 'response.incomplete') && isPlainRecord(chunk.response)) {

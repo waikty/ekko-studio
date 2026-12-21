@@ -15,7 +15,9 @@ const props = withDefaults(defineProps<{
   agent?: ChatAgentAvatar
   deploymentSessionId?: string
 }>(), {
-  agent: () => ({ label: 'Hermes', src: deploymentUrl('/coding-agents/hermes.png') }),
+  // Default to this Studio's own agent so a missing prop never shows a runtime
+  // label that disagrees with the session's identity.
+  agent: () => ({ label: 'Ekko', src: deploymentUrl('/coding-agents/ekko-agent.png') }),
 })
 const isEkko = computed(() => props.agent.label === 'Ekko')
 const personThinking = computed(() => personAvatarAnimation(props.agent, 'thinking'))

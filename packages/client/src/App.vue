@@ -104,6 +104,7 @@ const StudioAnnouncementPrompt = defineAsyncComponent(
 const {
   isDark,
   isComic,
+  isWorkBuddy,
   customization,
   hasCustomBackground,
   syncThemeFromServer,
@@ -129,7 +130,7 @@ const usesPluginSidebar = computed(() => Boolean(workspacePlugin.value));
 const { sessionSearchOpen } = useSessionSearch();
 
 const themeOverrides = computed(() =>
-  getThemeOverrides(isDark.value, isComic.value, customization.value, hasCustomBackground.value),
+  getThemeOverrides(isDark.value, isComic.value, customization.value, hasCustomBackground.value, isWorkBuddy.value),
 );
 const naiveTheme = computed(() => (isDark.value ? darkTheme : null));
 

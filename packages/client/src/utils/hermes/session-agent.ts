@@ -5,8 +5,12 @@ type SessionAgentIdentity = { source?: string; agent?: string; codingAgentId?: s
 
 export function isHermesSession(session?: SessionAgentIdentity | null): boolean {
   if (!session || isBuiltinEkkoSession(session) || isExternalCodingAgentSession(session)) return false
-  // Older Hermes histories omit the agent field.
-  return !session.agent || session.agent.trim().toLowerCase() === 'hermes'
+  // Only an explicit Hermes runtime (or a CLI/API-source row) is Hermes. A row
+  // with no agent field belongs to whatever source created it, so it must not be
+  // silently promoted to Hermes and then disagree with the rest of the UI.
+  const agent = (session.agent || '').trim().toLowerCase()
+  if (agent) return agent === 'hermes'
+  return session.source === 'cli' || session.source === 'api_server'
 }
 
 export function isBuiltinEkkoSession(session?: SessionAgentIdentity | null): boolean {
@@ -14,10 +18,10 @@ export function isBuiltinEkkoSession(session?: SessionAgentIdentity | null): boo
 }
 
 export function historySessionSource(session?: SessionAgentIdentity | null): string {
-  const source = session?.source || ''
-  return ['cli', 'api_server', 'coding_agent'].includes(source) && isBuiltinEkkoSession(session)
-    ? 'builtin_agent'
-    : source
+  // The grouping/source label is the identity the session was created with.
+  // Rewriting cli/api_server/coding_agent to builtin_agent here made the same
+  // session appear under one identity in the list and another in the header.
+  return session?.source || ''
 }
 
 // Retain legacy local runtime fields when opening old/imported sessions.
@@ -40,7 +44,12 @@ export function sessionAgentFields(summary: SessionSummary): Pick<Session, 'agen
     agent: summary.agent || undefined,
     agentSessionId: summary.agent_session_id || undefined,
     agentNativeSessionId: summary.agent_native_session_id || undefined,
-    codingAgentId: builtin ? 'ekko-agent' : summary.agent?.startsWith('plugin:') ? summary.agent as `plugin:${string}/${string}` : ids[summary.agent || ''],
+    // A builtin row keeps 'ekko-agent' as its transport runtime, but an explicit
+    // agent name still wins in the lookup so the header cannot disagree with
+    // the list row (which renders the raw agent).
+    codingAgentId: summary.agent?.startsWith('plugin:')
+      ? summary.agent as `plugin:${string}/${string}`
+      : ids[summary.agent || ''] || (builtin ? 'ekko-agent' : undefined),
     codingAgentMode: builtin ? 'scoped' : providerAgent
       ? (summary.agent_mode === 'global' || summary.agent_mode === 'scoped'
           ? summary.agent_mode : summary.provider === 'global' ? 'global' : 'scoped')

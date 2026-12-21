@@ -6,13 +6,16 @@ import {
   parseMessageReference,
   type Message,
 } from "@/stores/hermes/chat";
-import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from "vue";
 import { useI18n } from "vue-i18n";
 import { useMessage } from "naive-ui";
 import { downloadFile, getDownloadUrl } from "@/api/studio/download";
+import { translateReasoningText } from "@/api/ekko/reasoning";
+import { looksEnglishReasoning } from "@/utils/thinking-translation";
 import { copyToClipboard } from "@/utils/clipboard";
 import { parseContentBlocks } from "@/utils/content-blocks";
 import { parseThinking, countThinkingChars } from "@/utils/thinking-parser";
+import { toolDisplayName } from "@/utils/tool-display-name";
 import { useChatStore } from "@/stores/hermes/chat";
 import { useFilesStore } from "@/stores/hermes/files";
 import { useToolPanelStore } from "@/stores/hermes/tool-panel";
@@ -62,7 +65,7 @@ const props = withDefaults(defineProps<{
   userProfileName: "default",
   userProfileAvatar: null,
 });
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const toast = useMessage();
 
 const isSystem = computed(() => props.message.role === "system");
@@ -287,6 +290,71 @@ const thinkingCharCount = computed(() => {
   return count;
 });
 
+// Keep the source immutable; a translation is a separate, optional display layer.
+const displayedThinking = computed(() => thinkingFullText.value);
+
+// Thinking is requested in Chinese by prompt. When the model still answers in
+// English, the backend translation endpoint provides the Chinese version, and
+// the reader can flip back to the original at any time.
+const thinkingTranslation = ref('');
+const showChineseThinking = ref(true);
+const thinkingTranslating = ref(false);
+const thinkingTranslationFailed = ref(false);
+let thinkingTranslateAbort: AbortController | null = null;
+let thinkingTranslateTimer: number | null = null;
+
+const thinkingNeedsTranslation = computed(
+  () => !!displayedThinking.value.trim() && looksEnglishReasoning(displayedThinking.value),
+);
+
+const visibleThinking = computed(() =>
+  showChineseThinking.value && thinkingTranslation.value ? thinkingTranslation.value : displayedThinking.value,
+);
+
+function cancelThinkingTranslation() {
+  if (thinkingTranslateTimer !== null) {
+    window.clearTimeout(thinkingTranslateTimer);
+    thinkingTranslateTimer = null;
+  }
+  thinkingTranslateAbort?.abort();
+  thinkingTranslateAbort = null;
+}
+
+async function translateThinking() {
+  const text = displayedThinking.value.trim().slice(0, 12000);
+  if (!text) return;
+  thinkingTranslateAbort?.abort();
+  const controller = new AbortController();
+  thinkingTranslateAbort = controller;
+  thinkingTranslating.value = true;
+  thinkingTranslationFailed.value = false;
+  try {
+    const translated = await translateReasoningText(text, controller.signal);
+    if (controller.signal.aborted) return;
+    thinkingTranslation.value = translated;
+    showChineseThinking.value = true;
+  } catch {
+    if (controller.signal.aborted) return;
+    thinkingTranslationFailed.value = true;
+  } finally {
+    if (thinkingTranslateAbort === controller) {
+      thinkingTranslateAbort = null;
+      thinkingTranslating.value = false;
+    }
+  }
+}
+
+function scheduleThinkingTranslation() {
+  cancelThinkingTranslation();
+  if (!thinkingExpanded.value || props.message.isStreaming) return;
+  if (!thinkingNeedsTranslation.value || thinkingTranslation.value) return;
+  thinkingTranslateTimer = window.setTimeout(() => {
+    thinkingTranslateTimer = null;
+    void translateThinking();
+  }, 400);
+}
+
+
 // 流式思考态：仍有未闭合 <think> 标签，或 reasoning 有内容但正文尚未开始。
 const thinkingStreamingNow = computed(() => {
   if (!props.message.isStreaming) return false;
@@ -302,6 +370,8 @@ const thinkingExpanded = computed(() => {
   if (thinkingOverride.value !== null) return thinkingOverride.value;
   return !!settingsStore.display.show_reasoning;
 });
+
+watch([thinkingExpanded, displayedThinking, () => props.message.isStreaming, thinkingNeedsTranslation], scheduleThinkingTranslation, { immediate: true });
 
 function toggleThinking() {
   thinkingOverride.value = !thinkingExpanded.value;
@@ -331,6 +401,7 @@ watchEffect(ensureTick);
 
 onBeforeUnmount(() => {
   if (tickTimer !== null) window.clearInterval(tickTimer);
+  cancelThinkingTranslation();
 });
 
 const thinkingDurationMs = computed<number | null>(() => {
@@ -608,10 +679,12 @@ function toggleWorkspaceChange(changeId: string): void {
   expandedWorkspaceChangeIds.value = next;
 }
 
+// Thinking has its own collapsible block; it must never be counted as tool
+// detail, otherwise the thinking text nests inside the tool call card and the
+// two folds overwrite each other.
 const hasToolDetails = computed(
   () => !!(
-    props.message.reasoning?.trim()
-    || toolArgsPayload.value.full
+    toolArgsPayload.value.full
     || toolResultPayload.value.full
   ),
 );
@@ -921,7 +994,7 @@ onBeforeUnmount(() => {
             d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"
           />
         </svg>
-        <span class="tool-name">{{ message.toolName }}</span>
+        <span class="tool-name" :title="message.toolName">{{ toolDisplayName(message.toolName, locale) }}</span>
         <span
           v-if="message.toolPreview && (!toolExpanded || isSubagentTool)"
           class="tool-preview"
@@ -975,12 +1048,6 @@ onBeforeUnmount(() => {
           class="tool-details-expand"
         >
           <div class="tool-details" @click="handleToolDetailClick">
-            <div v-if="!hideReasoning && message.reasoning?.trim()" class="tool-detail-section">
-              <div class="tool-detail-label">{{ t("chat.thinkingLabel") }}</div>
-              <div class="tool-detail-reasoning">
-                <MarkdownRenderer :content="message.reasoning" />
-              </div>
-            </div>
             <div v-if="formattedToolArgs" class="tool-detail-section" data-copy-source="tool-args">
               <div class="tool-detail-label">{{ t("chat.arguments") }}</div>
               <div class="tool-detail-code-block" v-html="renderedToolArgs"></div>
@@ -1122,7 +1189,19 @@ onBeforeUnmount(() => {
                 </span>
               </div>
               <div v-if="thinkingExpanded" class="thinking-body">
-                <MarkdownRenderer :content="thinkingFullText" />
+                <div v-if="thinkingNeedsTranslation || thinkingTranslation" class="thinking-translation-controls">
+                  <span v-if="thinkingTranslating" role="status">正在尝试 Google 中文翻译…</span>
+                  <template v-else-if="thinkingTranslation">
+                    <button type="button" @click="showChineseThinking = !showChineseThinking">
+                      {{ showChineseThinking ? '显示原文' : '显示中文翻译' }}
+                    </button>
+                  </template>
+                  <template v-else-if="thinkingTranslationFailed">
+                    <span role="status">Google 翻译不可用，当前保留原文。</span>
+                    <button type="button" @click="translateThinking">重试翻译</button>
+                  </template>
+                </div>
+                <MarkdownRenderer :content="visibleThinking" />
               </div>
             </div>
             <MarkdownRenderer
@@ -1434,7 +1513,7 @@ onBeforeUnmount(() => {
   max-width: 100%;
   margin-bottom: 6px;
   color: $text-secondary;
-  font-size: calc(var(--font-size-base, 14px) * 12 / 14);
+  font-size: calc(var(--font-size-base, 14px) * 13 / 14);
   line-height: var(--line-height, calc(var(--font-size-base, 14px) * 22 / 14));
 }
 
@@ -1464,7 +1543,8 @@ onBeforeUnmount(() => {
 .message-bubble {
   padding: calc(10px * var(--spacing-scale, 1)) calc(14px * var(--spacing-scale, 1));
   font-size: var(--font-size-base);
-  line-height: var(--line-height, 1.65);
+  line-height: var(--line-height, 1.72);
+  letter-spacing: 0.01em;
   word-break: break-word;
   overflow-wrap: anywhere;
   border-radius: var(--radius-component, 10px);
@@ -1793,11 +1873,47 @@ onBeforeUnmount(() => {
     margin-top: 6px;
     padding: calc(6px * var(--spacing-scale, 1)) calc(10px * var(--spacing-scale, 1));
     border-inline-start: 2px solid $border-light;
-    font-size: calc(var(--font-size-base, 14px) * 13 / 14);
-    opacity: 0.85;
-    font-style: italic;
+    font-size: var(--font-size-base, 14px);
+    line-height: 1.7;
+    font-style: normal;
+    opacity: 1;
 
-    :deep(p) { margin: 0.3em 0; }
+    :deep(.markdown-body),
+    :deep(p),
+    :deep(ul),
+    :deep(ol),
+    :deep(pre),
+    :deep(blockquote),
+    :deep(h1),
+    :deep(h2),
+    :deep(h3),
+    :deep(h4),
+    :deep(h5),
+    :deep(h6) {
+      font-size: inherit;
+      line-height: inherit;
+    }
+
+    :deep(p) { margin: 0.6em 0; }
+  }
+
+  .thinking-translation-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    color: $text-muted;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+
+    button {
+      border: 0;
+      padding: 2px 6px;
+      color: var(--text-primary);
+      background: var(--bg-tertiary);
+      border-radius: 4px;
+      cursor: pointer;
+    }
   }
 }
 
@@ -1875,10 +1991,10 @@ onBeforeUnmount(() => {
 .tool-line {
   display: flex;
   align-items: center;
-  gap: calc(6px * var(--spacing-scale, 1));
-  font-size: calc(var(--font-size-base, 14px) * 11 / 14);
-  color: $text-muted;
-  padding: calc(2px * var(--spacing-scale, 1)) calc(4px * var(--spacing-scale, 1));
+  gap: calc(7px * var(--spacing-scale, 1));
+  font-size: calc(var(--font-size-base, 14px) * 13 / 14);
+  color: $text-primary;
+  padding: calc(3px * var(--spacing-scale, 1)) calc(6px * var(--spacing-scale, 1));
   border-radius: $radius-sm;
   min-width: 0;
   max-width: 100%;
@@ -1911,6 +2027,8 @@ onBeforeUnmount(() => {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    color: $text-primary;
+    font-weight: 500;
   }
 
   .tool-preview {
@@ -1921,6 +2039,7 @@ onBeforeUnmount(() => {
     text-overflow: ellipsis;
     white-space: nowrap;
     max-width: min(400px, 100%);
+    color: inherit;
   }
 
 }
@@ -2030,25 +2149,6 @@ onBeforeUnmount(() => {
     overflow-y: visible;
     white-space: pre;
     word-break: normal;
-  }
-}
-
-.tool-detail-reasoning {
-  max-height: 300px;
-  overflow-y: auto;
-  padding: calc(8px * var(--spacing-scale, 1)) calc(10px * var(--spacing-scale, 1));
-  border: var(--border-width, 1px) solid $border-light;
-  border-radius: $radius-sm;
-  background: rgba(var(--text-primary-rgb), 0.035);
-  color: $text-secondary;
-  font-size: calc(var(--font-size-base, 14px) * 12 / 14);
-
-  :deep(.markdown-body > :first-child) {
-    margin-top: 0;
-  }
-
-  :deep(.markdown-body > :last-child) {
-    margin-bottom: 0;
   }
 }
 

@@ -16,6 +16,7 @@ export function buildMessageSelectionRows(messages: Message[], groups: MessageSe
     const group = byMessage.get(message.storedMessageId ?? Number(message.id))
       || (message.runMarker && message.role !== 'user' && message.role !== 'command' ? byRun.get(message.runMarker) : undefined)
       || (message.toolMessages?.map(tool => byMessage.get(tool.storedMessageId ?? Number(tool.id))).find(Boolean))
+      || (message.timelineMessages?.map(item => byMessage.get(item.storedMessageId ?? Number(item.id))).find(Boolean))
     if (!group) {
       rows.push({ id: message.id, messages: [message] })
       continue
